@@ -1,0 +1,2222 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Сканер зарядів: пастки НМТ — Ступінь окиснення</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              DEFAULT: '#1e3a5f',
+              dark: '#152a45',
+              light: '#2b5082',
+            },
+            tealaccent: {
+              DEFAULT: '#0f766e',
+              light: '#14b8a6',
+              bg: '#f0fdfa',
+            },
+            correct: {
+              DEFAULT: '#15803d',
+              bg: '#f0fdf4',
+              border: '#86efac',
+            },
+            wrong: {
+              DEFAULT: '#b91c1c',
+              bg: '#fef2f2',
+              border: '#fca5a5',
+            },
+            surface: '#f4f7fb',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #f4f7fb;
+      color: #0f172a;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    /* Заборона виділення тексту під час активного тесту */
+    .no-select {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+    }
+
+    /* Підсвітка цільового елемента у хімічній формулі */
+    .target-el {
+      display: inline-block;
+      color: #0f766e;
+      background-color: #ccfbf1;
+      border: 2px solid #0f766e;
+      border-radius: 0.5rem;
+      padding: 0 0.28em;
+      margin: 0 0.04em;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    .target-el-secondary {
+      display: inline-block;
+      color: #1e3a5f;
+      background-color: #dbeafe;
+      border: 2px solid #1e3a5f;
+      border-radius: 0.5rem;
+      padding: 0 0.28em;
+      margin: 0 0.04em;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    /* Хімічні індекси */
+    .chem-formula sub {
+      font-size: 0.65em;
+      vertical-align: -0.22em;
+      line-height: 0;
+    }
+    .chem-formula sup {
+      font-size: 0.62em;
+      vertical-align: 0.45em;
+      line-height: 0;
+    }
+
+    /* Анімація появи блоків */
+    @keyframes fadeSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-fade-in {
+      animation: fadeSlideIn 0.25s ease-out forwards;
+    }
+
+    /* Стилі для Drag-and-Drop */
+    .drag-card.dragging {
+      opacity: 0.45;
+      border-style: dashed;
+      border-color: #0f766e;
+    }
+    .drag-card.drag-over {
+      border-color: #1e3a5f;
+      background-color: #eff6ff;
+      transform: scale(1.01);
+    }
+
+    /* Стилі для друку / збереження PDF */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 11pt;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-break-inside-avoid {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .print-shadow-none {
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      #reportScreen {
+        padding: 0 !important;
+        max-width: 100% !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-teal-100 selection:text-teal-900">
+
+  <!-- ==================== TOAST-ПОВІДОМЛЕННЯ ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none no-print"></div>
+
+  <!-- ==================== ВЕРХНЯ ПАНЕЛЬ ПРОГРЕСУ (ПОКАЗУЄТЬСЯ ПІД ЧАС ТЕСТУ) ==================== -->
+  <header id="quizHeader" class="hidden sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm no-print">
+    <div class="max-w-4xl mx-auto px-3 sm:px-6 py-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- Ліва частина: логотип + раунд -->
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-navy text-white flex items-center justify-center font-extrabold text-sm shadow-sm shrink-0">
+            e⁻
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="headerRoundBadge" class="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-navy/10 text-navy">
+                Раунд 1
+              </span>
+              <span id="headerStepLabel" class="text-xs sm:text-sm font-semibold text-slate-600">
+                Завдання 1 з 6
+              </span>
+            </div>
+            <p id="headerRoundTitle" class="text-xs text-slate-500 hidden sm:block">Експрес-калібрування</p>
+          </div>
+        </div>
+
+        <!-- Права частина: таймер, бали, калькулятор, скидання -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs sm:text-sm font-semibold tabular-nums" title="Витрачений час">
+            <svg class="w-4 h-4 text-navy" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path stroke-linecap="round" d="M12 7v5l3 2"></path>
+            </svg>
+            <span id="headerTimer">00:00</span>
+          </div>
+
+          <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-tealaccent-bg border border-teal-200 text-tealaccent text-xs sm:text-sm font-bold tabular-nums" title="Набрані бали">
+            <span>Бали:</span>
+            <span id="headerScore">0</span><span class="text-teal-600/70 font-medium">/21</span>
+          </div>
+
+          <button id="calcToggleBtn" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-navy hover:bg-navy-dark text-white text-xs sm:text-sm font-semibold transition shadow-sm" title="Відкрити калькулятор">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="4" y="2" width="16" height="20" rx="2"></rect>
+              <line x1="8" y1="6" x2="16" y2="6"></line>
+              <line x1="8" y1="11" x2="10" y2="11"></line>
+              <line x1="14" y1="11" x2="16" y2="11"></line>
+              <line x1="8" y1="15" x2="10" y2="15"></line>
+              <line x1="14" y1="15" x2="16" y2="15"></line>
+              <line x1="8" y1="19" x2="10" y2="19"></line>
+              <line x1="14" y1="19" x2="16" y2="19"></line>
+            </svg>
+            <span class="hidden sm:inline">Калькулятор</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Смуга загального прогресу (14 кроків) -->
+      <div class="mt-2.5 flex items-center gap-2">
+        <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+          <div id="headerProgressBar" class="h-full bg-tealaccent transition-all duration-300 rounded-full" style="width: 0%;"></div>
+        </div>
+        <span id="headerTabWarn" class="hidden text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">
+          Вкладки: 0
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== ОСНОВНИЙ КОНТЕЙНЕР ==================== -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-6 py-5 sm:py-8">
+
+    <!-- ==================== 1. ЕКРАН ВХОДУ ==================== -->
+    <section id="startScreen" class="max-w-2xl mx-auto animate-fade-in">
+      <!-- Банер відновлення сесії (якщо є збережений прогрес) -->
+      <div id="resumeBanner" class="hidden mb-5 p-4 rounded-2xl bg-tealaccent-bg border border-teal-300 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p class="text-sm font-bold text-teal-900">Знайдено незавершену сесію</p>
+          <p id="resumeBannerInfo" class="text-xs text-teal-800 mt-0.5"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="resumeBtn" type="button" class="px-4 py-2 rounded-xl bg-tealaccent hover:bg-teal-800 text-white text-sm font-semibold transition">
+            Продовжити
+          </button>
+          <button id="resetFromStartBtn" type="button" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold transition">
+            Скинути
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+        <!-- Шапка картки -->
+        <div class="bg-navy text-white px-6 py-6 sm:px-8">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-teal-200 text-xs font-semibold mb-3">
+            <span>Хімія • Підготовка до НМТ</span>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+            Сканер зарядів: пастки НМТ
+          </h1>
+          <p class="text-slate-200 text-sm sm:text-base mt-1.5">
+            Інтерактивний тренажер із теми «Ступінь окиснення хімічних елементів»
+          </p>
+        </div>
+
+        <div class="p-6 sm:p-8 space-y-6">
+          <!-- Короткі правила -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-xs font-bold uppercase text-navy mb-1">3 раунди • 21 бал</div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Базовий алгоритм, типові пастки НМТ (пероксиди, гідриди, йони) та завдання на відповідність і ранжування.
+              </p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-xs font-bold uppercase text-tealaccent mb-1">Академічна доброчесність</div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Копіювання заблоковано, а перемикання вкладок фіксується у підсумковому звіті. У верхній панелі є калькулятор.
+              </p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-xs font-bold uppercase text-navy mb-1">Автозбереження</div>
+              <p class="text-xs text-slate-600 leading-relaxed">
+                Прогрес і таймер зберігаються після кожної дії — у разі зникнення світла сесія відновиться автоматично.
+              </p>
+            </div>
+          </div>
+
+          <!-- Форма входу -->
+          <form id="startForm" class="space-y-4" novalidate>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label for="studentName" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                  Прізвище та ім'я <span class="text-wrong">*</span>
+                </label>
+                <input
+                  id="studentName"
+                  type="text"
+                  required
+                  autocomplete="name"
+                  placeholder="Напр.: Коваленко Олена"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-tealaccent focus:border-tealaccent transition"
+                />
+              </div>
+              <div>
+                <label for="studentGroup" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                  Клас / Група <span class="text-wrong">*</span>
+                </label>
+                <input
+                  id="studentGroup"
+                  type="text"
+                  required
+                  placeholder="Напр.: 11-А"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-tealaccent focus:border-tealaccent transition"
+                />
+              </div>
+            </div>
+
+            <p id="startFormError" class="hidden text-xs font-semibold text-wrong bg-wrong-bg border border-wrong-border rounded-lg px-3 py-2">
+              Будь ласка, заповніть обидва обов'язкові поля перед початком.
+            </p>
+
+            <button
+              type="submit"
+              class="w-full py-3.5 px-6 rounded-xl bg-navy hover:bg-navy-dark text-white font-bold text-base shadow-sm transition flex items-center justify-center gap-2"
+            >
+              <span>Розпочати тренажер</span>
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. ЕКРАН ПРОХОДЖЕННЯ ТЕСТУ ==================== -->
+    <section id="quizScreen" class="hidden no-select">
+      <div id="quizCard" class="bg-white rounded-2xl shadow-md border border-slate-200 p-5 sm:p-7 animate-fade-in">
+        <!-- Контент поточного завдання рендериться динамічно -->
+      </div>
+
+      <!-- Нижня службова панель -->
+      <div class="mt-4 flex items-center justify-between text-xs text-slate-500 px-1">
+        <span id="quizStudentInfo"></span>
+        <button id="openResetModalBtn" type="button" class="text-slate-500 hover:text-wrong underline underline-offset-2 transition">
+          Скинути прогрес і почати заново
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== 3. ЕКРАН ПІДСУМКОВОГО ЗВІТУ ==================== -->
+    <section id="reportScreen" class="hidden space-y-5 animate-fade-in">
+      <!-- Рендериться динамічно після завершення -->
+    </section>
+
+  </main>
+
+  <!-- ==================== ВБУДОВАНИЙ КАЛЬКУЛЯТОР ==================== -->
+  <div id="calcWindow" class="hidden fixed bottom-5 right-5 z-40 w-64 bg-white rounded-2xl shadow-2xl border border-slate-300 overflow-hidden no-print no-select">
+    <div id="calcDragHandle" class="bg-navy text-white px-3.5 py-2.5 flex items-center justify-between cursor-move">
+      <span class="text-xs font-bold tracking-wide flex items-center gap-1.5">
+        <span>Калькулятор</span>
+      </span>
+      <button id="calcCloseBtn" type="button" class="text-slate-300 hover:text-white p-0.5 rounded" aria-label="Закрити калькулятор">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+    <div class="p-3 bg-slate-50">
+      <div class="bg-white border border-slate-200 rounded-xl px-3 py-2 text-right mb-2.5 shadow-inner">
+        <div id="calcExpr" class="text-[11px] text-slate-400 h-4 overflow-hidden truncate font-mono"></div>
+        <div id="calcDisplay" class="text-xl font-bold text-slate-900 font-mono truncate">0</div>
+      </div>
+      <div class="grid grid-cols-4 gap-1.5 text-sm font-bold">
+        <button data-calc="C" class="calc-btn py-2.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 transition">C</button>
+        <button data-calc="BS" class="calc-btn py-2.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 transition">⌫</button>
+        <button data-calc="SIGN" class="calc-btn py-2.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 transition">±</button>
+        <button data-calc="/" class="calc-btn py-2.5 rounded-lg bg-navy/10 hover:bg-navy/20 text-navy transition">÷</button>
+
+        <button data-calc="7" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">7</button>
+        <button data-calc="8" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">8</button>
+        <button data-calc="9" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">9</button>
+        <button data-calc="*" class="calc-btn py-2.5 rounded-lg bg-navy/10 hover:bg-navy/20 text-navy transition">×</button>
+
+        <button data-calc="4" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">4</button>
+        <button data-calc="5" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">5</button>
+        <button data-calc="6" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">6</button>
+        <button data-calc="-" class="calc-btn py-2.5 rounded-lg bg-navy/10 hover:bg-navy/20 text-navy transition">−</button>
+
+        <button data-calc="1" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">1</button>
+        <button data-calc="2" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">2</button>
+        <button data-calc="3" class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">3</button>
+        <button data-calc="+" class="calc-btn py-2.5 rounded-lg bg-navy/10 hover:bg-navy/20 text-navy transition">+</button>
+
+        <button data-calc="0" class="calc-btn col-span-2 py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">0</button>
+        <button data-calc="." class="calc-btn py-2.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 transition">.</button>
+        <button data-calc="=" class="calc-btn py-2.5 rounded-lg bg-tealaccent hover:bg-teal-800 text-white transition">=</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНЕ ВІКНО ПІДТВЕРДЖЕННЯ СКИДАННЯ ==================== -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 animate-fade-in">
+      <h3 class="text-lg font-bold text-slate-900">Скинути прогрес?</h3>
+      <p class="text-sm text-slate-600 mt-1.5">
+        Усі поточні відповіді, таймер та бали буде видалено, і ви повернетесь на початковий екран.
+      </p>
+      <div class="mt-5 flex items-center justify-end gap-2.5">
+        <button id="cancelResetBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition">
+          Скасувати
+        </button>
+        <button id="confirmResetBtn" type="button" class="px-4 py-2 rounded-xl bg-wrong hover:bg-red-800 text-white text-sm font-semibold transition">
+          Скинути
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT ЛОГІКА ==================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+         1. КОНСТАНТИ ТА БАЗА ЗАВДАНЬ (СУВОРО ЗА ІЮПАК)
+      ===================================================================== */
+      const STORAGE_KEY = 'nmt_oxidation_scanner_v1';
+      const MAX_TOTAL_SCORE = 21; // Раунд 1: 6, Раунд 2: 7, Раунд 3: 8
+      const STATE_VALUES = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7];
+      const UKR_LETTERS = ['А', 'Б', 'В', 'Г', 'Д'];
+
+      /** Форматування цілого числа ступеня окиснення з явним знаком (+ / − / 0) */
+      function formatState(val) {
+        if (val === null || val === undefined) return '—';
+        const n = Number(val);
+        if (n > 0) return `+${n}`;
+        if (n < 0) return `−${Math.abs(n)}`;
+        return '0';
+      }
+
+      /** Форматування секунд у мм:сс */
+      function formatTime(totalSec) {
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      /** Перемішування алгоритмом Фішера–Єйтса */
+      function shuffle(array) {
+        const arr = [...array];
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      /* --- РАУНД 1: Експрес-калібрування (6 завдань по 1 балу) --- */
+      const ROUND1_TASKS = {
+        r1_kmno4: {
+          id: 'r1_kmno4',
+          round: 1,
+          type: 'single',
+          formulaHtml: 'K<span class="target-el">Mn</span>O<sub>4</sub>',
+          formulaText: 'KMnO₄',
+          targetName: 'Мангану (Mn)',
+          correct: 7,
+          hint: 'Калій (IA група): +1; Оксиген: −2. Сума ступенів окиснення в молекулі дорівнює 0.',
+          equation: '+1 + x + 4·(−2) = 0 → x − 7 = 0 → x = +7',
+          note: 'Максимальний ступінь окиснення Мангану відповідає номеру VII групи.'
+        },
+        r1_k2cr2o7: {
+          id: 'r1_k2cr2o7',
+          round: 1,
+          type: 'single',
+          formulaHtml: 'K<sub>2</sub><span class="target-el">Cr</span><sub>2</sub>O<sub>7</sub>',
+          formulaText: 'K₂Cr₂O₇',
+          targetName: 'Хрому (Cr)',
+          correct: 6,
+          hint: 'Калій: +1; Оксиген: −2. Обов’язково врахуйте індекс 2 біля Хрому.',
+          equation: '2·(+1) + 2x + 7·(−2) = 0 → 2x = +12 → x = +6',
+          note: 'Часта помилка — забути поділити результат на індекс 2 біля Cr.'
+        },
+        r1_na2so3: {
+          id: 'r1_na2so3',
+          round: 1,
+          type: 'single',
+          formulaHtml: 'Na<sub>2</sub><span class="target-el">S</span>O<sub>3</sub>',
+          formulaText: 'Na₂SO₃',
+          targetName: 'Сульфуру (S)',
+          correct: 4,
+          hint: 'Натрій (IA група): +1; Оксиген: −2. Сума дорівнює 0.',
+          equation: '2·(+1) + x + 3·(−2) = 0 → x − 4 = 0 → x = +4',
+          note: 'У сульфітах Сульфур має +4, а в сульфатах — +6.'
+        },
+        r1_hclo4: {
+          id: 'r1_hclo4',
+          round: 1,
+          type: 'single',
+          formulaHtml: 'H<span class="target-el">Cl</span>O<sub>4</sub>',
+          formulaText: 'HClO₄',
+          targetName: 'Хлору (Cl)',
+          correct: 7,
+          hint: 'Гідроген із неметалом: +1; Оксиген: −2. Сума дорівнює 0.',
+          equation: '+1 + x + 4·(−2) = 0 → x − 7 = 0 → x = +7',
+          note: 'У перхлоратній кислоті Хлор виявляє найвищий ступінь окиснення +7.'
+        },
+        r1_cl2: {
+          id: 'r1_cl2',
+          round: 1,
+          type: 'single',
+          formulaHtml: '<span class="target-el">Cl</span><sub>2</sub>',
+          formulaText: 'Cl₂',
+          targetName: 'Хлору (Cl)',
+          correct: 0,
+          hint: 'Це проста речовина, утворена атомами одного хімічного елемента.',
+          equation: 'Атоми однакової електронегативності не зміщують електрони → 0',
+          note: 'У будь-якій простій речовині ступінь окиснення завжди дорівнює 0.'
+        },
+        r1_h3po4: {
+          id: 'r1_h3po4',
+          round: 1,
+          type: 'single',
+          formulaHtml: 'H<sub>3</sub><span class="target-el">P</span>O<sub>4</sub>',
+          formulaText: 'H₃PO₄',
+          targetName: 'Фосфору (P)',
+          correct: 5,
+          hint: 'Гідроген: +1; Оксиген: −2. Сума дорівнює 0.',
+          equation: '3·(+1) + x + 4·(−2) = 0 → x − 5 = 0 → x = +5',
+          note: 'В ортофосфатній кислоті Фосфор має максимальний ступінь окиснення +5.'
+        }
+      };
+
+      /* --- РАУНД 2: Міни НМТ (5 завдань по 1 балу + 1 подвійна пастка 2 бали = 7 балів) --- */
+      const ROUND2_TASKS = {
+        r2_of2: {
+          id: 'r2_of2',
+          round: 2,
+          type: 'single',
+          badge: 'Пастка НМТ',
+          formulaHtml: '<span class="target-el">O</span>F<sub>2</sub>',
+          formulaText: 'OF₂',
+          targetName: 'Оксигену (O)',
+          correct: 2,
+          hint: 'Флуор — найбільш електронегативний елемент, у сполуках завжди має −1.',
+          equation: 'x + 2·(−1) = 0 → x − 2 = 0 → x = +2',
+          note: 'У флуориді Оксигену Оксиген має позитивний ступінь окиснення +2.'
+        },
+        r2_h2o2: {
+          id: 'r2_h2o2',
+          round: 2,
+          type: 'single',
+          badge: 'Пастка НМТ',
+          formulaHtml: 'H<sub>2</sub><span class="target-el">O</span><sub>2</sub>',
+          formulaText: 'H₂O₂',
+          targetName: 'Оксигену (O)',
+          correct: -1,
+          hint: 'Це пероксид; Гідроген із неметалом має +1. Сума дорівнює 0.',
+          equation: '2·(+1) + 2x = 0 → 2x = −2 → x = −1',
+          note: 'У пероксидах (H₂O₂, Na₂O₂) ступінь окиснення Оксигену дорівнює −1.'
+        },
+        r2_cah2: {
+          id: 'r2_cah2',
+          round: 2,
+          type: 'single',
+          badge: 'Пастка НМТ',
+          formulaHtml: 'Ca<span class="target-el">H</span><sub>2</sub>',
+          formulaText: 'CaH₂',
+          targetName: 'Гідрогену (H)',
+          correct: -1,
+          hint: 'Це гідрид металічного елемента; Кальцій (IIA група) завжди має +2.',
+          equation: '+2 + 2x = 0 → 2x = −2 → x = −1',
+          note: 'У гідридах металічних елементів Гідроген має ступінь окиснення −1.'
+        },
+        r2_nh4: {
+          id: 'r2_nh4',
+          round: 2,
+          type: 'single',
+          badge: 'Складний йон',
+          formulaHtml: '<span class="target-el">N</span>H<sub>4</sub><sup>+</sup>',
+          formulaText: 'NH₄⁺',
+          targetName: 'Нітрогену (N)',
+          correct: -3,
+          hint: 'Це складний катіон із зарядом +1; Гідроген має +1. Сума = +1.',
+          equation: 'x + 4·(+1) = +1 → x = 1 − 4 → x = −3',
+          note: 'У складних йонах сума ступенів окиснення дорівнює заряду йона, а не нулю.'
+        },
+        r2_no3: {
+          id: 'r2_no3',
+          round: 2,
+          type: 'single',
+          badge: 'Складний йон',
+          formulaHtml: '<span class="target-el">N</span>O<sub>3</sub><sup>−</sup>',
+          formulaText: 'NO₃⁻',
+          targetName: 'Нітрогену (N)',
+          correct: 5,
+          hint: 'Це складний аніон із зарядом −1; Оксиген має −2. Сума = −1.',
+          equation: 'x + 3·(−2) = −1 → x − 6 = −1 → x = +5',
+          note: 'Заряд нітрат-аніона дозволяє швидко визначати ступінь окиснення Нітрогену в солях.'
+        },
+        r2_nh4no3: {
+          id: 'r2_nh4no3',
+          round: 2,
+          type: 'double',
+          badge: 'Подвійна пастка • 2 бали',
+          formulaHtml: '<span class="target-el">N</span>H<sub>4</sub><span class="target-el-secondary">N</span>O<sub>3</sub>',
+          formulaText: 'NH₄NO₃',
+          correctCation: -3,
+          correctAnion: 5,
+          hint: 'Розкладіть сіль на два складні йони: катіон амонію NH₄⁺ та нітрат-аніон NO₃⁻.',
+          equation: 'У NH₄⁺: x + 4·(+1) = +1 → x = −3;  у NO₃⁻: y + 3·(−2) = −1 → y = +5',
+          note: 'Амоній нітрат — класична подвійна пастка НМТ, де два атоми одного елемента мають різні ступені окиснення.'
+        }
+      };
+
+      /* --- РАУНД 3: Формат НМТ (Відповідність 4 б. + Ранжування 4 б. = 8 балів) --- */
+      const R3_MATCH_FORMULAS = [
+        {
+          id: 'm_nh3',
+          formulaHtml: '<span class="target-el">N</span>H<sub>3</sub>',
+          formulaText: 'NH₃',
+          correctVal: -3,
+          equation: 'x + 3·(+1) = 0 → x = −3'
+        },
+        {
+          id: 'm_n2o',
+          formulaHtml: '<span class="target-el">N</span><sub>2</sub>O',
+          formulaText: 'N₂O',
+          correctVal: 1,
+          equation: '2x + (−2) = 0 → 2x = +2 → x = +1'
+        },
+        {
+          id: 'm_no2',
+          formulaHtml: '<span class="target-el">N</span>O<sub>2</sub>',
+          formulaText: 'NO₂',
+          correctVal: 4,
+          equation: 'x + 2·(−2) = 0 → x = +4'
+        },
+        {
+          id: 'm_hno3',
+          formulaHtml: 'H<span class="target-el">N</span>O<sub>3</sub>',
+          formulaText: 'HNO₃',
+          correctVal: 5,
+          equation: '+1 + x + 3·(−2) = 0 → x = +5'
+        }
+      ];
+      // 5 варіантів відповіді (+3 — зайвий)
+      const R3_MATCH_VALUES = [-3, 1, 3, 4, 5];
+
+      const R3_RANK_ITEMS = {
+        h2s: {
+          id: 'h2s',
+          formulaHtml: 'H<sub>2</sub><span class="target-el">S</span>',
+          formulaText: 'H₂S',
+          name: 'гідроген сульфід',
+          state: -2,
+          equation: '2·(+1) + x = 0 → x = −2'
+        },
+        s: {
+          id: 's',
+          formulaHtml: '<span class="target-el">S</span>',
+          formulaText: 'S',
+          name: 'сірка (проста речовина)',
+          state: 0,
+          equation: 'Проста речовина → 0'
+        },
+        so2: {
+          id: 'so2',
+          formulaHtml: '<span class="target-el">S</span>O<sub>2</sub>',
+          formulaText: 'SO₂',
+          name: 'сульфур(IV) оксид',
+          state: 4,
+          equation: 'x + 2·(−2) = 0 → x = +4'
+        },
+        h2so4: {
+          id: 'h2so4',
+          formulaHtml: 'H<sub>2</sub><span class="target-el">S</span>O<sub>4</sub>',
+          formulaText: 'H₂SO₄',
+          name: 'сульфатна кислота',
+          state: 6,
+          equation: '2·(+1) + x + 4·(−2) = 0 → x = +6'
+        }
+      };
+      const R3_RANK_CORRECT_ORDER = ['h2s', 's', 'so2', 'h2so4'];
+
+      /* =====================================================================
+         2. СТАН ДОДАТКА ТА АВТОЗБЕРЕЖЕННЯ (localStorage)
+      ===================================================================== */
+      let state = null;
+      let timerInterval = null;
+      let reportFilter = 'all'; // 'all' | 'errors'
+      let draggedCardId = null;
+
+      function createFreshState(name = '', group = '') {
+        // Гарантуємо, що початковий порядок карток ранжування не збігається з правильним
+        let rankOrder = shuffle(R3_RANK_CORRECT_ORDER);
+        while (rankOrder.every((id, idx) => id === R3_RANK_CORRECT_ORDER[idx])) {
+          rankOrder = shuffle(R3_RANK_CORRECT_ORDER);
+        }
+
+        return {
+          screen: 'start',
+          student: { name, group },
+          startedAt: null,
+          finishedAt: null,
+          elapsedSeconds: 0,
+          tabSwitches: 0,
+          hintsUsed: 0,
+          round: 1,
+          stepIndex: 0,
+          r1Order: shuffle(Object.keys(ROUND1_TASKS)),
+          r2Order: shuffle(Object.keys(ROUND2_TASKS)),
+          r3MatchFormulaOrder: shuffle(R3_MATCH_FORMULAS.map(f => f.id)),
+          r3MatchOptionValues: shuffle(R3_MATCH_VALUES),
+          r3RankOrder: rankOrder,
+          answers: {}
+        };
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error('Помилка збереження у localStorage:', err);
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (!parsed || !parsed.r1Order || !parsed.r2Order) return null;
+          return parsed;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function clearState() {
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
+      /** Підрахунок поточних набраних балів */
+      function getScores() {
+        let r1 = 0, r2 = 0, r3 = 0;
+        for (const id of state.r1Order) {
+          if (state.answers[id]?.checked) r1 += state.answers[id].score;
+        }
+        for (const id of state.r2Order) {
+          if (state.answers[id]?.checked) r2 += state.answers[id].score;
+        }
+        if (state.answers.r3_match?.checked) r3 += state.answers.r3_match.score;
+        if (state.answers.r3_rank?.checked) r3 += state.answers.r3_rank.score;
+        return { r1, r2, r3, total: r1 + r2 + r3 };
+      }
+
+      /** Глобальний номер кроку (0..13) для індикатора прогресу */
+      function getGlobalStepIndex() {
+        if (state.round === 1) return state.stepIndex;
+        if (state.round === 2) return 6 + state.stepIndex;
+        return 12 + state.stepIndex;
+      }
+
+      /* =====================================================================
+         3. TOAST-ПОВІДОМЛЕННЯ
+      ===================================================================== */
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        const styles = {
+          info: 'bg-navy text-white border-navy-dark',
+          warn: 'bg-amber-50 text-amber-900 border-amber-400',
+          error: 'bg-wrong-bg text-wrong border-wrong-border',
+          success: 'bg-correct-bg text-correct border-correct-border'
+        };
+        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-semibold animate-fade-in ${styles[type] || styles.info}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transition = 'opacity 0.25s ease';
+          setTimeout(() => toast.remove(), 260);
+        }, 3200);
+      }
+
+      /* =====================================================================
+         4. ЗАХИСТ ВІД СПИСУВАННЯ
+      ===================================================================== */
+      let leftDuringQuiz = false;
+
+      function setupAntiCheat() {
+        // Блокування контекстного меню під час тесту
+        document.addEventListener('contextmenu', (e) => {
+          if (state && state.screen === 'quiz') {
+            e.preventDefault();
+            showToast('Копіювання заблоковано під час проходження тренажера.', 'warn');
+          }
+        });
+
+        // Блокування гарячих клавіш копіювання / DevTools
+        document.addEventListener('keydown', (e) => {
+          if (!state || state.screen !== 'quiz') return;
+          const key = e.key.toLowerCase();
+          const ctrlOrMeta = e.ctrlKey || e.metaKey;
+          const isBlockedCombo =
+            (ctrlOrMeta && ['c', 'v', 'x', 'u', 'a'].includes(key)) ||
+            (ctrlOrMeta && e.shiftKey && ['i', 'j', 'c'].includes(key)) ||
+            e.key === 'F12';
+
+          if (isBlockedCombo) {
+            e.preventDefault();
+            showToast('Копіювання заблоковано під час проходження тренажера.', 'warn');
+          }
+        });
+
+        // Відстеження перемикання вкладок
+        document.addEventListener('visibilitychange', () => {
+          if (!state || state.screen !== 'quiz') return;
+          if (document.hidden) {
+            leftDuringQuiz = true;
+          } else if (leftDuringQuiz) {
+            leftDuringQuiz = false;
+            state.tabSwitches += 1;
+            saveState();
+            updateHeader();
+            showToast(`Увага! Зафіксовано перемикання вкладки (усього: ${state.tabSwitches}).`, 'error');
+          }
+        });
+      }
+
+      /* =====================================================================
+         5. ТАЙМЕР
+      ===================================================================== */
+      function startTimer() {
+        stopTimer();
+        timerInterval = setInterval(() => {
+          if (state && state.screen === 'quiz') {
+            state.elapsedSeconds += 1;
+            const el = document.getElementById('headerTimer');
+            if (el) el.textContent = formatTime(state.elapsedSeconds);
+            // Зберігаємо таймер кожні 5 секунд, щоб не перевантажувати запис
+            if (state.elapsedSeconds % 5 === 0) saveState();
+          }
+        }, 1000);
+      }
+
+      function stopTimer() {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+      }
+
+      /* =====================================================================
+         6. ОНОВЛЕННЯ ШАПКИ ТА ПЕРЕМИКАННЯ ЕКРАНІВ
+      ===================================================================== */
+      function updateHeader() {
+        const scores = getScores();
+        const roundTitles = {
+          1: 'Експрес-калібрування',
+          2: 'Міни НМТ',
+          3: 'Формат НМТ'
+        };
+        const totalInRound = state.round === 3 ? 2 : 6;
+        const globalStep = getGlobalStepIndex();
+
+        document.getElementById('headerRoundBadge').textContent = `Раунд ${state.round} із 3`;
+        document.getElementById('headerRoundTitle').textContent = roundTitles[state.round];
+        document.getElementById('headerStepLabel').textContent = `Завдання ${state.stepIndex + 1} з ${totalInRound}`;
+        document.getElementById('headerTimer').textContent = formatTime(state.elapsedSeconds);
+        document.getElementById('headerScore').textContent = scores.total;
+
+        // Відсоток завершених кроків
+        const completedCount = Object.values(state.answers).filter(a => a && a.checked).length;
+        const pct = Math.round((completedCount / 14) * 100);
+        document.getElementById('headerProgressBar').style.width = `${pct}%`;
+
+        const warnEl = document.getElementById('headerTabWarn');
+        if (state.tabSwitches > 0) {
+          warnEl.classList.remove('hidden');
+          warnEl.textContent = `Перемикань: ${state.tabSwitches}`;
+        } else {
+          warnEl.classList.add('hidden');
+        }
+
+        document.getElementById('quizStudentInfo').textContent =
+          `${state.student.name} • ${state.student.group}`;
+      }
+
+      function showScreen(screenName) {
+        state.screen = screenName;
+        document.getElementById('startScreen').classList.toggle('hidden', screenName !== 'start');
+        document.getElementById('quizScreen').classList.toggle('hidden', screenName !== 'quiz');
+        document.getElementById('reportScreen').classList.toggle('hidden', screenName !== 'report');
+        document.getElementById('quizHeader').classList.toggle('hidden', screenName !== 'quiz');
+
+        if (screenName !== 'quiz') {
+          document.getElementById('calcWindow').classList.add('hidden');
+          stopTimer();
+        } else {
+          startTimer();
+          updateHeader();
+          renderCurrentTask();
+        }
+
+        if (screenName === 'report') {
+          renderReport();
+        }
+        saveState();
+      }
+
+      /* =====================================================================
+         7. РЕНДЕР ЗАВДАНЬ (РАУНДИ 1, 2, 3)
+      ===================================================================== */
+      function renderCurrentTask() {
+        updateHeader();
+        const card = document.getElementById('quizCard');
+        card.classList.remove('animate-fade-in');
+        void card.offsetWidth; // перезапуск анімації
+        card.classList.add('animate-fade-in');
+
+        if (state.round === 1) {
+          const taskId = state.r1Order[state.stepIndex];
+          renderSingleTask(card, ROUND1_TASKS[taskId]);
+        } else if (state.round === 2) {
+          const taskId = state.r2Order[state.stepIndex];
+          const task = ROUND2_TASKS[taskId];
+          if (task.type === 'double') {
+            renderDoubleTrapTask(card, task);
+          } else {
+            renderSingleTask(card, task);
+          }
+        } else if (state.round === 3) {
+          if (state.stepIndex === 0) {
+            renderMatchingTask(card);
+          } else {
+            renderRankingTask(card);
+          }
+        }
+      }
+
+      /** Рендер стандартного завдання (Раунд 1 та завдання 1–5 Раунду 2) */
+      function renderSingleTask(card, task) {
+        const ans = state.answers[task.id] || { selected: null, checked: false, hintUsed: false };
+        const badgeHtml = task.badge
+          ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">${task.badge}</span>`
+          : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">Базовий алгоритм • 1 бал</span>`;
+
+        const buttonsHtml = STATE_VALUES.map(val => {
+          let btnClass = 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800 hover:border-navy';
+          if (ans.checked) {
+            if (val === task.correct) {
+              btnClass = 'bg-correct text-white border-correct ring-2 ring-green-200';
+            } else if (val === ans.selected && val !== task.correct) {
+              btnClass = 'bg-wrong text-white border-wrong ring-2 ring-red-200';
+            } else {
+              btnClass = 'bg-slate-50 text-slate-400 border-slate-200 opacity-60';
+            }
+          }
+          return `
+            <button
+              type="button"
+              data-val="${val}"
+              ${ans.checked ? 'disabled' : ''}
+              class="state-btn py-3 px-2 rounded-xl border-2 font-bold text-base sm:text-lg tabular-nums transition ${btnClass} ${ans.checked ? 'cursor-default' : 'cursor-pointer active:scale-95'}"
+            >
+              ${formatState(val)}
+            </button>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            ${badgeHtml}
+            <button
+              id="hintBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                ans.hintUsed
+                  ? 'bg-tealaccent-bg border-teal-300 text-tealaccent'
+                  : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700'
+              }"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20 10 10 0 000-20z"></path>
+              </svg>
+              <span>${ans.hintUsed ? 'Підказка відкрита' : 'Підказка'}</span>
+            </button>
+          </div>
+
+          <div class="text-center py-4 sm:py-6 bg-slate-50 rounded-2xl border border-slate-200 mb-5">
+            <p class="text-xs sm:text-sm font-medium text-slate-500 mb-2">
+              Визначте ступінь окиснення <strong class="text-slate-800">${task.targetName}</strong> у формулі:
+            </p>
+            <div class="chem-formula text-4xl sm:text-5xl font-extrabold tracking-wide text-slate-900 py-1">
+              ${task.formulaHtml}
+            </div>
+          </div>
+
+          <!-- Блок підказки -->
+          <div id="hintBox" class="${ans.hintUsed ? '' : 'hidden'} mb-5 p-3.5 rounded-xl bg-tealaccent-bg border border-teal-200 text-xs sm:text-sm text-teal-900">
+            <span class="font-bold">Підказка:</span> ${task.hint}
+          </div>
+
+          <!-- Панель кнопок ступенів окиснення -->
+          <div class="grid grid-cols-4 sm:grid-cols-6 gap-2 sm:gap-2.5">
+            ${buttonsHtml}
+          </div>
+
+          <!-- Блок розбору після відповіді -->
+          ${ans.checked ? renderSingleFeedback(task, ans) : ''}
+        `;
+
+        // Обробник підказки
+        document.getElementById('hintBtn').addEventListener('click', () => {
+          if (!state.answers[task.id]) {
+            state.answers[task.id] = { selected: null, checked: false, hintUsed: false };
+          }
+          if (!state.answers[task.id].hintUsed) {
+            state.answers[task.id].hintUsed = true;
+            state.hintsUsed += 1;
+            saveState();
+            renderCurrentTask();
+          }
+        });
+
+        // Обробники кнопок вибору
+        if (!ans.checked) {
+          card.querySelectorAll('.state-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const chosen = Number(btn.dataset.val);
+              const isCorrect = chosen === task.correct;
+              const prevHint = state.answers[task.id]?.hintUsed || false;
+              state.answers[task.id] = {
+                selected: chosen,
+                checked: true,
+                isCorrect,
+                score: isCorrect ? 1 : 0,
+                maxScore: 1,
+                hintUsed: prevHint
+              };
+              saveState();
+              renderCurrentTask();
+            });
+          });
+        } else {
+          const nextBtn = document.getElementById('nextStepBtn');
+          if (nextBtn) nextBtn.addEventListener('click', goNextStep);
+        }
+      }
+
+      function renderSingleFeedback(task, ans) {
+        const ok = ans.isCorrect;
+        return `
+          <div class="mt-5 p-4 rounded-2xl border ${ok ? 'bg-correct-bg border-correct-border' : 'bg-wrong-bg border-wrong-border'} animate-fade-in">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="font-bold text-sm sm:text-base ${ok ? 'text-correct' : 'text-wrong'}">
+                ${ok
+                  ? `Правильно! (+1 бал) — ступінь окиснення ${formatState(task.correct)}`
+                  : `Помилка (0 балів). Ваша відповідь: ${formatState(ans.selected)}, правильна: ${formatState(task.correct)}`
+                }
+              </div>
+            </div>
+            <div class="text-xs sm:text-sm text-slate-800 space-y-1.5">
+              <p><span class="font-semibold text-navy">Рівняння електронейтральності:</span> <span class="font-mono bg-white/80 px-2 py-0.5 rounded border border-slate-200">${task.equation}</span></p>
+              <p><span class="font-semibold text-tealaccent">Примітка НМТ:</span> ${task.note}</p>
+            </div>
+            <div class="mt-4 flex justify-end">
+              <button id="nextStepBtn" type="button" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-navy-dark text-white text-sm font-bold transition shadow-sm flex items-center gap-1.5">
+                <span>${getNextButtonLabel()}</span>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      /** Рендер подвійної пастки NH₄NO₃ (Раунд 2, 2 бали) */
+      function renderDoubleTrapTask(card, task) {
+        const ans = state.answers[task.id] || {
+          cation: null,
+          anion: null,
+          checked: false,
+          hintUsed: false,
+          score: 0,
+          maxScore: 2
+        };
+
+        const buildBtnGroup = (partKey, selectedVal, correctVal) => {
+          return STATE_VALUES.map(val => {
+            let cls = 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800';
+            if (!ans.checked) {
+              if (val === selectedVal) {
+                cls = partKey === 'cation'
+                  ? 'bg-tealaccent text-white border-tealaccent ring-2 ring-teal-200'
+                  : 'bg-navy text-white border-navy ring-2 ring-blue-200';
+              }
+            } else {
+              if (val === correctVal) {
+                cls = 'bg-correct text-white border-correct';
+              } else if (val === selectedVal && val !== correctVal) {
+                cls = 'bg-wrong text-white border-wrong';
+              } else {
+                cls = 'bg-slate-50 text-slate-400 border-slate-200 opacity-60';
+              }
+            }
+            return `
+              <button
+                type="button"
+                data-part="${partKey}"
+                data-val="${val}"
+                ${ans.checked ? 'disabled' : ''}
+                class="double-btn py-2 px-1.5 rounded-lg border-2 font-bold text-sm tabular-nums transition ${cls}"
+              >
+                ${formatState(val)}
+              </button>
+            `;
+          }).join('');
+        };
+
+        const canCheck = ans.cation !== null && ans.anion !== null;
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+              ${task.badge}
+            </span>
+            <button
+              id="hintBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                ans.hintUsed
+                  ? 'bg-tealaccent-bg border-teal-300 text-tealaccent'
+                  : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700'
+              }"
+            >
+              <span>${ans.hintUsed ? 'Підказка відкрита' : 'Підказка'}</span>
+            </button>
+          </div>
+
+          <div class="text-center py-4 bg-slate-50 rounded-2xl border border-slate-200 mb-4">
+            <p class="text-xs sm:text-sm font-medium text-slate-600 mb-2">
+              Визначте <strong class="text-slate-900">одразу два</strong> ступені окиснення Нітрогену в амоній нітраті:
+            </p>
+            <div class="chem-formula text-4xl sm:text-5xl font-extrabold tracking-wide text-slate-900 py-1">
+              ${task.formulaHtml}
+            </div>
+          </div>
+
+          <div id="hintBox" class="${ans.hintUsed ? '' : 'hidden'} mb-4 p-3.5 rounded-xl bg-tealaccent-bg border border-teal-200 text-xs sm:text-sm text-teal-900">
+            <span class="font-bold">Підказка:</span> ${task.hint}
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Перший N (катіон) -->
+            <div class="p-4 rounded-xl border-2 border-teal-200 bg-teal-50/30">
+              <div class="flex items-center justify-between mb-2.5">
+                <span class="text-sm font-bold text-tealaccent chem-formula">
+                  1. Нітроген у катіоні <span class="target-el">N</span>H<sub>4</sub><sup>+</sup>
+                </span>
+                <span class="text-xs font-bold px-2 py-0.5 rounded bg-white border border-teal-200 text-teal-800">
+                  Обрано: ${formatState(ans.cation)}
+                </span>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5">
+                ${buildBtnGroup('cation', ans.cation, task.correctCation)}
+              </div>
+            </div>
+
+            <!-- Другий N (аніон) -->
+            <div class="p-4 rounded-xl border-2 border-blue-200 bg-blue-50/30">
+              <div class="flex items-center justify-between mb-2.5">
+                <span class="text-sm font-bold text-navy chem-formula">
+                  2. Нітроген в аніоні <span class="target-el-secondary">N</span>O<sub>3</sub><sup>−</sup>
+                </span>
+                <span class="text-xs font-bold px-2 py-0.5 rounded bg-white border border-blue-200 text-navy">
+                  Обрано: ${formatState(ans.anion)}
+                </span>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5">
+                ${buildBtnGroup('anion', ans.anion, task.correctAnion)}
+              </div>
+            </div>
+          </div>
+
+          ${!ans.checked ? `
+            <div class="mt-5 flex justify-end">
+              <button
+                id="checkDoubleBtn"
+                type="button"
+                ${canCheck ? '' : 'disabled'}
+                class="px-6 py-2.5 rounded-xl font-bold text-sm transition shadow-sm ${
+                  canCheck
+                    ? 'bg-tealaccent hover:bg-teal-800 text-white cursor-pointer'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }"
+              >
+                Перевірити (обрати обидва)
+              </button>
+            </div>
+          ` : `
+            <div class="mt-5 p-4 rounded-2xl border ${ans.score === 2 ? 'bg-correct-bg border-correct-border' : 'bg-wrong-bg border-wrong-border'} animate-fade-in">
+              <div class="font-bold text-sm sm:text-base mb-2 ${ans.score === 2 ? 'text-correct' : 'text-wrong'}">
+                Результат: ${ans.score} з 2 балів
+                (NH₄⁺: ${formatState(task.correctCation)}, NO₃⁻: ${formatState(task.correctAnion)})
+              </div>
+              <div class="text-xs sm:text-sm text-slate-800 space-y-1.5">
+                <p><span class="font-semibold text-navy">Рівняння:</span> <span class="font-mono bg-white/80 px-2 py-0.5 rounded border border-slate-200">${task.equation}</span></p>
+                <p><span class="font-semibold text-tealaccent">Примітка НМТ:</span> ${task.note}</p>
+              </div>
+              <div class="mt-4 flex justify-end">
+                <button id="nextStepBtn" type="button" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-navy-dark text-white text-sm font-bold transition shadow-sm">
+                  ${getNextButtonLabel()} →
+                </button>
+              </div>
+            </div>
+          `}
+        `;
+
+        document.getElementById('hintBtn').addEventListener('click', () => {
+          if (!state.answers[task.id]) {
+            state.answers[task.id] = { cation: null, anion: null, checked: false, hintUsed: false, score: 0, maxScore: 2 };
+          }
+          if (!state.answers[task.id].hintUsed) {
+            state.answers[task.id].hintUsed = true;
+            state.hintsUsed += 1;
+            saveState();
+            renderCurrentTask();
+          }
+        });
+
+        if (!ans.checked) {
+          card.querySelectorAll('.double-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              if (!state.answers[task.id]) {
+                state.answers[task.id] = { cation: null, anion: null, checked: false, hintUsed: false, score: 0, maxScore: 2 };
+              }
+              const part = btn.dataset.part;
+              state.answers[task.id][part] = Number(btn.dataset.val);
+              saveState();
+              renderCurrentTask();
+            });
+          });
+
+          const checkBtn = document.getElementById('checkDoubleBtn');
+          if (checkBtn) {
+            checkBtn.addEventListener('click', () => {
+              const cur = state.answers[task.id];
+              if (!cur || cur.cation === null || cur.anion === null) return;
+              const sc = (cur.cation === task.correctCation ? 1 : 0) + (cur.anion === task.correctAnion ? 1 : 0);
+              cur.checked = true;
+              cur.score = sc;
+              cur.isCorrect = sc === 2;
+              saveState();
+              renderCurrentTask();
+            });
+          }
+        } else {
+          document.getElementById('nextStepBtn').addEventListener('click', goNextStep);
+        }
+      }
+
+      /** Рендер Раунду 3.1: Встановлення відповідності (4 бали) */
+      function renderMatchingTask(card) {
+        const ans = state.answers.r3_match || { selections: {}, checked: false, score: 0, maxScore: 4 };
+        const formulas = state.r3MatchFormulaOrder.map(id => R3_MATCH_FORMULAS.find(f => f.id === id));
+        const optionVals = state.r3MatchOptionValues; // 5 перемішаних чисел, відповідних А..Д
+
+        // Легенда варіантів А–Д
+        const legendHtml = optionVals.map((val, idx) => `
+          <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+            <span class="w-7 h-7 rounded-lg bg-navy text-white font-bold text-sm flex items-center justify-center shrink-0">
+              ${UKR_LETTERS[idx]}
+            </span>
+            <span class="font-bold text-slate-900 text-base tabular-nums">${formatState(val)}</span>
+          </div>
+        `).join('');
+
+        // Рядки формул із кнопками-чіпами А Б В Г Д (як у бланку НМТ)
+        const rowsHtml = formulas.map((f, fIdx) => {
+          const selIdx = ans.selections[f.id];
+          const correctIdx = optionVals.indexOf(f.correctVal);
+          const isRowCorrect = ans.checked && selIdx === correctIdx;
+
+          const chipsHtml = UKR_LETTERS.map((letter, lIdx) => {
+            let cls = 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700';
+            if (!ans.checked) {
+              if (selIdx === lIdx) {
+                cls = 'bg-navy text-white border-navy shadow-xs';
+              }
+            } else {
+              if (lIdx === correctIdx) {
+                cls = 'bg-correct text-white border-correct';
+              } else if (lIdx === selIdx && lIdx !== correctIdx) {
+                cls = 'bg-wrong text-white border-wrong';
+              } else {
+                cls = 'bg-slate-50 text-slate-400 border-slate-200 opacity-50';
+              }
+            }
+            return `
+              <button
+                type="button"
+                data-fid="${f.id}"
+                data-lidx="${lIdx}"
+                ${ans.checked ? 'disabled' : ''}
+                class="match-chip w-10 h-10 rounded-lg border-2 font-bold text-sm transition ${cls}"
+              >
+                ${letter}
+              </button>
+            `;
+          }).join('');
+
+          return `
+            <div class="p-3.5 rounded-xl border-2 transition ${
+              ans.checked
+                ? (isRowCorrect ? 'bg-correct-bg/60 border-correct-border' : 'bg-wrong-bg/60 border-wrong-border')
+                : 'bg-white border-slate-200'
+            }">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <span class="w-7 h-7 rounded-full bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center shrink-0">
+                    ${fIdx + 1}
+                  </span>
+                  <span class="chem-formula text-2xl font-extrabold text-slate-900">
+                    ${f.formulaHtml}
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  ${chipsHtml}
+                </div>
+              </div>
+              ${ans.checked ? `
+                <div class="mt-2.5 pt-2 border-t border-slate-200/70 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong class="${isRowCorrect ? 'text-correct' : 'text-wrong'}">
+                      ${isRowCorrect ? '✓ Правильно (+1 бал)' : `✗ Правильна відповідь: ${UKR_LETTERS[correctIdx]} (${formatState(f.correctVal)})`}
+                    </strong>
+                  </span>
+                  <span class="font-mono bg-white px-2 py-0.5 rounded border border-slate-200">${f.equation}</span>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        const allSelected = formulas.every(f => ans.selections[f.id] !== undefined);
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-navy/10 text-navy">
+              Формат НМТ: Відповідність • 4 бали
+            </span>
+            <span class="text-xs text-slate-500 font-medium">Один варіант серед А–Д є зайвим</span>
+          </div>
+
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 mb-4">
+            Установіть відповідність між формулою сполуки (1–4) та ступенем окиснення Нітрогену в ній (А–Д):
+          </h2>
+
+          <!-- Варіанти А–Д -->
+          <div class="grid grid-cols-3 sm:grid-cols-5 gap-2 mb-5">
+            ${legendHtml}
+          </div>
+
+          <!-- Формули 1–4 -->
+          <div class="space-y-3">
+            ${rowsHtml}
+          </div>
+
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+            ${ans.checked ? `
+              <div class="text-sm font-bold ${ans.score === 4 ? 'text-correct' : 'text-navy'}">
+                Результат завдання: ${ans.score} з 4 балів
+              </div>
+              <button id="nextStepBtn" type="button" class="px-5 py-2.5 rounded-xl bg-navy hover:bg-navy-dark text-white text-sm font-bold transition shadow-sm">
+                До завдання на ранжування →
+              </button>
+            ` : `
+              <span class="text-xs text-slate-500">
+                Обрано пар: ${Object.keys(ans.selections).length} із 4
+              </span>
+              <button
+                id="checkMatchBtn"
+                type="button"
+                ${allSelected ? '' : 'disabled'}
+                class="px-6 py-2.5 rounded-xl font-bold text-sm transition shadow-sm ${
+                  allSelected
+                    ? 'bg-tealaccent hover:bg-teal-800 text-white cursor-pointer'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }"
+              >
+                Перевірити відповідність
+              </button>
+            `}
+          </div>
+        `;
+
+        if (!ans.checked) {
+          card.querySelectorAll('.match-chip').forEach(btn => {
+            btn.addEventListener('click', () => {
+              if (!state.answers.r3_match) {
+                state.answers.r3_match = { selections: {}, checked: false, score: 0, maxScore: 4 };
+              }
+              state.answers.r3_match.selections[btn.dataset.fid] = Number(btn.dataset.lidx);
+              saveState();
+              renderCurrentTask();
+            });
+          });
+
+          const checkBtn = document.getElementById('checkMatchBtn');
+          if (checkBtn) {
+            checkBtn.addEventListener('click', () => {
+              const cur = state.answers.r3_match;
+              if (!cur) return;
+              let score = 0;
+              for (const f of formulas) {
+                const chosenIdx = cur.selections[f.id];
+                if (optionVals[chosenIdx] === f.correctVal) score += 1;
+              }
+              cur.checked = true;
+              cur.score = score;
+              cur.isCorrect = score === 4;
+              saveState();
+              renderCurrentTask();
+            });
+          }
+        } else {
+          document.getElementById('nextStepBtn').addEventListener('click', goNextStep);
+        }
+      }
+
+      /** Рендер Раунду 3.2: Ранжування за зростанням ступеня окиснення Сульфуру (4 бали) */
+      function renderRankingTask(card) {
+        const ans = state.answers.r3_rank || { order: [...state.r3RankOrder], checked: false, score: 0, maxScore: 4 };
+        const currentOrder = ans.order;
+
+        const cardsHtml = currentOrder.map((id, idx) => {
+          const item = R3_RANK_ITEMS[id];
+          const isPosCorrect = ans.checked && R3_RANK_CORRECT_ORDER[idx] === id;
+
+          return `
+            <div
+              data-id="${id}"
+              draggable="${!ans.checked}"
+              class="drag-card p-3.5 sm:p-4 rounded-xl border-2 transition flex items-center justify-between gap-3 ${
+                ans.checked
+                  ? (isPosCorrect ? 'bg-correct-bg/70 border-correct-border' : 'bg-wrong-bg/70 border-wrong-border')
+                  : 'bg-white border-slate-200 hover:border-navy/40 cursor-grab active:cursor-grabbing'
+              }"
+            >
+              <div class="flex items-center gap-3 min-w-0">
+                <div class="w-8 h-8 rounded-lg font-extrabold text-sm flex items-center justify-center shrink-0 ${
+                  ans.checked
+                    ? (isPosCorrect ? 'bg-correct text-white' : 'bg-wrong text-white')
+                    : 'bg-navy/10 text-navy'
+                }">
+                  ${idx + 1}
+                </div>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-baseline gap-2">
+                    <span class="chem-formula text-2xl font-extrabold text-slate-900">${item.formulaHtml}</span>
+                    <span class="text-xs text-slate-500">(${item.name})</span>
+                  </div>
+                  ${ans.checked ? `
+                    <div class="mt-1 text-xs flex flex-wrap items-center gap-2">
+                      <span class="font-bold px-2 py-0.5 rounded ${isPosCorrect ? 'bg-green-100 text-correct' : 'bg-red-100 text-wrong'}">
+                        Сульфур: ${formatState(item.state)}
+                      </span>
+                      <span class="font-mono text-slate-700">${item.equation}</span>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+
+              ${!ans.checked ? `
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    data-move="up"
+                    data-idx="${idx}"
+                    ${idx === 0 ? 'disabled' : ''}
+                    class="rank-move-btn px-2.5 py-2 rounded-lg border text-xs font-bold transition ${
+                      idx === 0
+                        ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                        : 'bg-slate-100 hover:bg-navy hover:text-white text-slate-700 border-slate-300'
+                    }"
+                    title="Перемістити вгору"
+                  >
+                    ▲
+                  </button>
+                  <button
+                    type="button"
+                    data-move="down"
+                    data-idx="${idx}"
+                    ${idx === currentOrder.length - 1 ? 'disabled' : ''}
+                    class="rank-move-btn px-2.5 py-2 rounded-lg border text-xs font-bold transition ${
+                      idx === currentOrder.length - 1
+                        ? 'bg-slate-50 text-slate-300 border-slate-200 cursor-not-allowed'
+                        : 'bg-slate-100 hover:bg-navy hover:text-white text-slate-700 border-slate-300'
+                    }"
+                    title="Перемістити вниз"
+                  >
+                    ▼
+                  </button>
+                </div>
+              ` : `
+                <div class="text-xs font-bold shrink-0 ${isPosCorrect ? 'text-correct' : 'text-wrong'}">
+                  ${isPosCorrect ? '✓ +1 бал' : `Місце №${R3_RANK_CORRECT_ORDER.indexOf(id) + 1}`}
+                </div>
+              `}
+            </div>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-navy/10 text-navy">
+              Формат НМТ: Ранжування • 4 бали
+            </span>
+            <span class="text-xs text-slate-500 font-medium">Перетягуйте картки або використовуйте ▲ / ▼</span>
+          </div>
+
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 mb-1">
+            Розташуйте речовини у порядку <span class="text-tealaccent underline decoration-2 underline-offset-2">ЗРОСТАННЯ</span> ступеня окиснення Сульфуру:
+          </h2>
+          <p class="text-xs text-slate-500 mb-4">
+            Зверху (№1) — речовина з найменшим ступенем окиснення Сульфуру, знизу (№4) — із найбільшим.
+          </p>
+
+          <div id="rankList" class="space-y-2.5">
+            ${cardsHtml}
+          </div>
+
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+            ${ans.checked ? `
+              <div>
+                <div class="text-sm font-bold ${ans.score === 4 ? 'text-correct' : 'text-navy'}">
+                  Результат завдання: ${ans.score} з 4 балів
+                </div>
+                <div class="text-xs text-slate-600 mt-0.5">
+                  Правильний ряд: H₂S (−2) → S (0) → SO₂ (+4) → H₂SO₄ (+6)
+                </div>
+              </div>
+              <button id="finishQuizBtn" type="button" class="px-6 py-2.5 rounded-xl bg-tealaccent hover:bg-teal-800 text-white text-sm font-bold transition shadow-sm">
+                Завершити і переглянути звіт →
+              </button>
+            ` : `
+              <span class="text-xs text-slate-500">1 бал за кожну речовину на правильному місці</span>
+              <button id="checkRankBtn" type="button" class="px-6 py-2.5 rounded-xl bg-tealaccent hover:bg-teal-800 text-white font-bold text-sm transition shadow-sm">
+                Перевірити порядок
+              </button>
+            `}
+          </div>
+        `;
+
+        if (!ans.checked) {
+          // Кнопки ▲ / ▼
+          card.querySelectorAll('.rank-move-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const idx = Number(btn.dataset.idx);
+              const dir = btn.dataset.move;
+              const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+              if (targetIdx < 0 || targetIdx >= currentOrder.length) return;
+              const updated = [...currentOrder];
+              [updated[idx], updated[targetIdx]] = [updated[targetIdx], updated[idx]];
+              state.answers.r3_rank = { order: updated, checked: false, score: 0, maxScore: 4 };
+              saveState();
+              renderCurrentTask();
+            });
+          });
+
+          // HTML5 Drag-and-Drop
+          const rankCards = card.querySelectorAll('.drag-card');
+          rankCards.forEach(el => {
+            el.addEventListener('dragstart', (e) => {
+              draggedCardId = el.dataset.id;
+              el.classList.add('dragging');
+              e.dataTransfer.effectAllowed = 'move';
+            });
+            el.addEventListener('dragend', () => {
+              el.classList.remove('dragging');
+              rankCards.forEach(c => c.classList.remove('drag-over'));
+              draggedCardId = null;
+            });
+            el.addEventListener('dragover', (e) => {
+              e.preventDefault();
+              if (el.dataset.id !== draggedCardId) {
+                el.classList.add('drag-over');
+              }
+            });
+            el.addEventListener('dragleave', () => {
+              el.classList.remove('drag-over');
+            });
+            el.addEventListener('drop', (e) => {
+              e.preventDefault();
+              el.classList.remove('drag-over');
+              const targetId = el.dataset.id;
+              if (!draggedCardId || draggedCardId === targetId) return;
+              const updated = [...currentOrder];
+              const fromIdx = updated.indexOf(draggedCardId);
+              const toIdx = updated.indexOf(targetId);
+              updated.splice(fromIdx, 1);
+              updated.splice(toIdx, 0, draggedCardId);
+              state.answers.r3_rank = { order: updated, checked: false, score: 0, maxScore: 4 };
+              saveState();
+              renderCurrentTask();
+            });
+          });
+
+          // Перевірка
+          document.getElementById('checkRankBtn').addEventListener('click', () => {
+            let score = 0;
+            currentOrder.forEach((id, idx) => {
+              if (R3_RANK_CORRECT_ORDER[idx] === id) score += 1;
+            });
+            state.answers.r3_rank = {
+              order: [...currentOrder],
+              checked: true,
+              score,
+              maxScore: 4,
+              isCorrect: score === 4
+            };
+            saveState();
+            renderCurrentTask();
+          });
+        } else {
+          document.getElementById('finishQuizBtn').addEventListener('click', () => {
+            state.finishedAt = Date.now();
+            showScreen('report');
+          });
+        }
+      }
+
+      function getNextButtonLabel() {
+        if (state.round === 1 && state.stepIndex === 5) return 'Перейти до Раунду 2: Міни НМТ';
+        if (state.round === 2 && state.stepIndex === 5) return 'Перейти до Раунду 3: Формат НМТ';
+        return 'Далі';
+      }
+
+      function goNextStep() {
+        if (state.round === 1) {
+          if (state.stepIndex < 5) {
+            state.stepIndex += 1;
+          } else {
+            state.round = 2;
+            state.stepIndex = 0;
+          }
+        } else if (state.round === 2) {
+          if (state.stepIndex < 5) {
+            state.stepIndex += 1;
+          } else {
+            state.round = 3;
+            state.stepIndex = 0;
+          }
+        } else if (state.round === 3) {
+          if (state.stepIndex === 0) {
+            state.stepIndex = 1;
+          } else {
+            state.finishedAt = Date.now();
+            showScreen('report');
+            return;
+          }
+        }
+        saveState();
+        renderCurrentTask();
+      }
+
+      /* =====================================================================
+         8. ПІДСУМКОВИЙ ЗВІТ ТА ЕКСПОРТ
+      ===================================================================== */
+      function buildJournalEntries() {
+        const entries = [];
+
+        // Раунд 1
+        state.r1Order.forEach((id, i) => {
+          const t = ROUND1_TASKS[id];
+          const a = state.answers[id] || {};
+          entries.push({
+            round: 'Раунд 1',
+            label: `${i + 1}. ${t.formulaText} (${t.targetName})`,
+            formulaHtml: t.formulaHtml,
+            userAnswer: formatState(a.selected),
+            correctAnswer: formatState(t.correct),
+            equation: t.equation,
+            note: t.note,
+            isCorrect: Boolean(a.isCorrect),
+            scoreText: `${a.score || 0}/1`,
+            hintUsed: Boolean(a.hintUsed)
+          });
+        });
+
+        // Раунд 2
+        state.r2Order.forEach((id, i) => {
+          const t = ROUND2_TASKS[id];
+          const a = state.answers[id] || {};
+          if (t.type === 'double') {
+            entries.push({
+              round: 'Раунд 2',
+              label: `${i + 1}. ${t.formulaText} (подвійна пастка)`,
+              formulaHtml: t.formulaHtml,
+              userAnswer: `NH₄⁺: ${formatState(a.cation)}, NO₃⁻: ${formatState(a.anion)}`,
+              correctAnswer: `NH₄⁺: ${formatState(t.correctCation)}, NO₃⁻: ${formatState(t.correctAnion)}`,
+              equation: t.equation,
+              note: t.note,
+              isCorrect: a.score === 2,
+              scoreText: `${a.score || 0}/2`,
+              hintUsed: Boolean(a.hintUsed)
+            });
+          } else {
+            entries.push({
+              round: 'Раунд 2',
+              label: `${i + 1}. ${t.formulaText} (${t.targetName})`,
+              formulaHtml: t.formulaHtml,
+              userAnswer: formatState(a.selected),
+              correctAnswer: formatState(t.correct),
+              equation: t.equation,
+              note: t.note,
+              isCorrect: Boolean(a.isCorrect),
+              scoreText: `${a.score || 0}/1`,
+              hintUsed: Boolean(a.hintUsed)
+            });
+          }
+        });
+
+        // Раунд 3.1 (Відповідність)
+        const mAns = state.answers.r3_match || { selections: {}, score: 0 };
+        const mOptionVals = state.r3MatchOptionValues;
+        const mFormulas = state.r3MatchFormulaOrder.map(id => R3_MATCH_FORMULAS.find(f => f.id === id));
+        const mUserParts = mFormulas.map(f => {
+          const idx = mAns.selections[f.id];
+          const val = idx !== undefined ? formatState(mOptionVals[idx]) : '—';
+          return `${f.formulaText}: ${val}`;
+        }).join('; ');
+        const mCorrectParts = mFormulas.map(f => `${f.formulaText}: ${formatState(f.correctVal)}`).join('; ');
+        entries.push({
+          round: 'Раунд 3',
+          label: 'Відповідність (Нітроген)',
+          formulaHtml: 'NH<sub>3</sub>, N<sub>2</sub>O, NO<sub>2</sub>, HNO<sub>3</sub>',
+          userAnswer: mUserParts,
+          correctAnswer: mCorrectParts,
+          equation: 'NH₃ (−3), N₂O (+1), NO₂ (+4), HNO₃ (+5); зайвий: +3',
+          note: 'У завданнях на відповідність НМТ завжди є один зайвий варіант.',
+          isCorrect: mAns.score === 4,
+          scoreText: `${mAns.score || 0}/4`,
+          hintUsed: false
+        });
+
+        // Раунд 3.2 (Ранжування)
+        const rAns = state.answers.r3_rank || { order: [], score: 0 };
+        const rUserOrder = (rAns.order || []).map(id => R3_RANK_ITEMS[id].formulaText).join(' → ');
+        entries.push({
+          round: 'Раунд 3',
+          label: 'Ранжування за зростанням (Сульфур)',
+          formulaHtml: 'H<sub>2</sub>S → S → SO<sub>2</sub> → H<sub>2</sub>SO<sub>4</sub>',
+          userAnswer: rUserOrder || '—',
+          correctAnswer: 'H₂S (−2) → S (0) → SO₂ (+4) → H₂SO₄ (+6)',
+          equation: '−2 < 0 < +4 < +6',
+          note: 'Зростання ступеня окиснення: від від’ємних значень через 0 до додатних.',
+          isCorrect: rAns.score === 4,
+          scoreText: `${rAns.score || 0}/4`,
+          hintUsed: false
+        });
+
+        return entries;
+      }
+
+      function renderReport() {
+        const scores = getScores();
+        const pct = Math.round((scores.total / MAX_TOTAL_SCORE) * 100);
+        const grade12 = scores.total === 0 ? 1 : Math.max(1, Math.min(12, Math.round((scores.total / MAX_TOTAL_SCORE) * 12)));
+        const finishedDate = new Date(state.finishedAt || Date.now()).toLocaleString('uk-UA', {
+          day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+        const entries = buildJournalEntries();
+        const errorCount = entries.filter(e => !e.isCorrect).length;
+        const filtered = reportFilter === 'errors' ? entries.filter(e => !e.isCorrect) : entries;
+
+        const container = document.getElementById('reportScreen');
+        container.innerHTML = `
+          <!-- Шапка звіту -->
+          <div class="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden print-shadow-none print-break-inside-avoid">
+            <div class="bg-navy text-white px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p class="text-xs uppercase tracking-wider text-teal-200 font-semibold">Підсумковий звіт • Хімія НМТ</p>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-0.5">Сканер зарядів: пастки НМТ</h1>
+              </div>
+              <div class="flex items-center gap-3">
+                <div class="bg-white/15 rounded-xl px-4 py-2 text-center">
+                  <div class="text-2xl font-extrabold tabular-nums">${scores.total}<span class="text-sm font-medium text-slate-200">/${MAX_TOTAL_SCORE}</span></div>
+                  <div class="text-[11px] text-slate-200">Балів (${pct}%)</div>
+                </div>
+                <div class="bg-tealaccent rounded-xl px-4 py-2 text-center">
+                  <div class="text-2xl font-extrabold tabular-nums">${grade12}<span class="text-sm font-medium text-teal-100">/12</span></div>
+                  <div class="text-[11px] text-teal-100">Орієнтовна оцінка</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Метадані -->
+            <div class="p-5 sm:p-6 grid grid-cols-2 sm:grid-cols-3 gap-4 border-b border-slate-200 text-sm">
+              <div>
+                <div class="text-xs text-slate-500">Учень / Учениця</div>
+                <div class="font-bold text-slate-900 mt-0.5">${escapeHtml(state.student.name)}</div>
+              </div>
+              <div>
+                <div class="text-xs text-slate-500">Клас / Група</div>
+                <div class="font-bold text-slate-900 mt-0.5">${escapeHtml(state.student.group)}</div>
+              </div>
+              <div>
+                <div class="text-xs text-slate-500">Дата завершення</div>
+                <div class="font-semibold text-slate-800 mt-0.5">${finishedDate}</div>
+              </div>
+              <div>
+                <div class="text-xs text-slate-500">Витрачений час</div>
+                <div class="font-semibold text-slate-800 mt-0.5 tabular-nums">${formatTime(state.elapsedSeconds)}</div>
+              </div>
+              <div>
+                <div class="text-xs text-slate-500">Використано підказок</div>
+                <div class="font-semibold text-slate-800 mt-0.5">${state.hintsUsed}</div>
+              </div>
+              <div>
+                <div class="text-xs text-slate-500">Перемикання вкладок</div>
+                <div class="mt-0.5">
+                  ${state.tabSwitches === 0
+                    ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-correct-bg text-correct border border-correct-border">0 — Пройдено чесно</span>`
+                    : `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">Увага: ${state.tabSwitches} перемикань</span>`
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- Розбивка за раундами -->
+            <div class="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              ${renderRoundSummaryBar('Раунд 1: Експрес-калібрування', scores.r1, 6)}
+              ${renderRoundSummaryBar('Раунд 2: Міни НМТ', scores.r2, 7)}
+              ${renderRoundSummaryBar('Раунд 3: Формат НМТ', scores.r3, 8)}
+            </div>
+          </div>
+
+          <!-- Панель дій (прихована при друку) -->
+          <div class="flex flex-wrap items-center justify-between gap-3 no-print">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="printReportBtn" type="button" class="px-4 py-2.5 rounded-xl bg-navy hover:bg-navy-dark text-white text-sm font-bold transition shadow-sm flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"></path>
+                </svg>
+                <span>Друкувати / Зберегти PDF</span>
+              </button>
+              <button id="downloadTxtBtn" type="button" class="px-4 py-2.5 rounded-xl bg-tealaccent hover:bg-teal-800 text-white text-sm font-bold transition shadow-sm flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"></path>
+                </svg>
+                <span>Завантажити звіт (.txt)</span>
+              </button>
+            </div>
+            <button id="newAttemptBtn" type="button" class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-sm font-bold transition">
+              Почати нову спробу
+            </button>
+          </div>
+
+          <!-- Журнал відповідей та розбір помилок -->
+          <div class="bg-white rounded-2xl shadow-md border border-slate-200 p-5 sm:p-6 print-shadow-none">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 class="text-lg font-bold text-slate-900">Журнал відповідей та розбір помилок</h2>
+              <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold no-print">
+                <button
+                  type="button"
+                  data-filter="all"
+                  class="report-filter-btn px-3 py-1.5 rounded-lg transition ${reportFilter === 'all' ? 'bg-white text-navy shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+                >
+                  Усі (${entries.length})
+                </button>
+                <button
+                  type="button"
+                  data-filter="errors"
+                  class="report-filter-btn px-3 py-1.5 rounded-lg transition ${reportFilter === 'errors' ? 'bg-white text-wrong shadow-xs' : 'text-slate-600 hover:text-slate-900'}"
+                >
+                  Тільки помилки (${errorCount})
+                </button>
+              </div>
+            </div>
+
+            ${filtered.length === 0 ? `
+              <div class="p-6 text-center rounded-xl bg-correct-bg border border-correct-border text-correct font-bold text-sm">
+                Помилок немає! Усі завдання виконано бездоганно.
+              </div>
+            ` : `
+              <div class="space-y-3">
+                ${filtered.map(e => `
+                  <div class="p-3.5 rounded-xl border print-break-inside-avoid ${e.isCorrect ? 'bg-slate-50/70 border-slate-200' : 'bg-wrong-bg/50 border-wrong-border'}">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <div class="flex items-center gap-2">
+                        <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-navy/10 text-navy">${e.round}</span>
+                        <span class="font-bold text-sm text-slate-900">${e.label}</span>
+                        ${e.hintUsed ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">Підказка</span>' : ''}
+                      </div>
+                      <span class="text-xs font-bold px-2 py-0.5 rounded ${e.isCorrect ? 'bg-correct-bg text-correct border border-correct-border' : 'bg-wrong-bg text-wrong border border-wrong-border'}">
+                        ${e.isCorrect ? '✓' : '✗'} ${e.scoreText}
+                      </span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-700 mt-1">
+                      <div><span class="text-slate-500">Ваша відповідь:</span> <strong class="${e.isCorrect ? 'text-correct' : 'text-wrong'}">${e.userAnswer}</strong></div>
+                      <div><span class="text-slate-500">Правильна відповідь:</span> <strong class="text-slate-900">${e.correctAnswer}</strong></div>
+                    </div>
+                    <div class="mt-2 pt-2 border-t border-slate-200/70 text-xs text-slate-700">
+                      <span class="font-semibold text-navy">Рівняння:</span> <span class="font-mono">${e.equation}</span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+
+        // Обробники кнопок звіту
+        document.getElementById('printReportBtn').addEventListener('click', () => {
+          // Перед друком показуємо всі записи, якщо був увімкнений фільтр
+          window.print();
+        });
+
+        document.getElementById('downloadTxtBtn').addEventListener('click', () => {
+          downloadTxtReport(scores, pct, grade12, finishedDate, entries);
+        });
+
+        document.getElementById('newAttemptBtn').addEventListener('click', () => {
+          openResetModal();
+        });
+
+        container.querySelectorAll('.report-filter-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            reportFilter = btn.dataset.filter;
+            renderReport();
+          });
+        });
+      }
+
+      function renderRoundSummaryBar(title, score, max) {
+        const p = Math.round((score / max) * 100);
+        return `
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-1.5">
+              <span>${title}</span>
+              <span class="text-navy tabular-nums">${score}/${max}</span>
+            </div>
+            <div class="h-2 bg-slate-200 rounded-full overflow-hidden">
+              <div class="h-full bg-tealaccent rounded-full" style="width: ${p}%"></div>
+            </div>
+          </div>
+        `;
+      }
+
+      function downloadTxtReport(scores, pct, grade12, finishedDate, entries) {
+        const lines = [
+          '====================================================',
+          'ПІДСУМКОВИЙ ЗВІТ: СКАНЕР ЗАРЯДІВ: ПАСТКИ НМТ',
+          'Тема: Ступінь окиснення хімічних елементів',
+          '====================================================',
+          `Учень / Учениця:       ${state.student.name}`,
+          `Клас / Група:          ${state.student.group}`,
+          `Дата завершення:       ${finishedDate}`,
+          `Витрачений час:        ${formatTime(state.elapsedSeconds)}`,
+          `Використано підказок:  ${state.hintsUsed}`,
+          `Перемикання вкладок:   ${state.tabSwitches} (${state.tabSwitches === 0 ? 'Пройдено чесно' : 'Увага: зафіксовано виходи'})`,
+          '----------------------------------------------------',
+          `ЗАГАЛЬНИЙ РЕЗУЛЬТАТ:   ${scores.total} / ${MAX_TOTAL_SCORE} балів (${pct}%)`,
+          `ОРІЄНТОВНА ОЦІНКА:     ${grade12} / 12`,
+          `  • Раунд 1 (Експрес-калібрування): ${scores.r1} / 6`,
+          `  • Раунд 2 (Міни НМТ):             ${scores.r2} / 7`,
+          `  • Раунд 3 (Формат НМТ):           ${scores.r3} / 8`,
+          '====================================================',
+          'ЖУРНАЛ ВІДПОВІДЕЙ ТА РОЗБІР ПОМИЛОК:',
+          ''
+        ];
+
+        entries.forEach((e, idx) => {
+          lines.push(`${idx + 1}. [${e.round}] ${e.label} — ${e.isCorrect ? 'ПРАВИЛЬНО' : 'ПОМИЛКА'} (${e.scoreText})`);
+          lines.push(`   Відповідь учня: ${e.userAnswer}`);
+          lines.push(`   Правильно:      ${e.correctAnswer}`);
+          lines.push(`   Рівняння:       ${e.equation}`);
+          lines.push('');
+        });
+
+        const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const safeName = state.student.name.replace(/[^\p{L}\p{N}_-]+/gu, '_');
+        a.href = url;
+        a.download = `Zvit_NMT_Stupin_Okysnennia_${safeName || 'Uchen'}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Звіт (.txt) успішно завантажено.', 'success');
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      /* =====================================================================
+         9. ВБУДОВАНИЙ КАЛЬКУЛЯТОР (БЕЗ eval)
+      ===================================================================== */
+      function setupCalculator() {
+        const calcWin = document.getElementById('calcWindow');
+        const displayEl = document.getElementById('calcDisplay');
+        const exprEl = document.getElementById('calcExpr');
+
+        let current = '0';
+        let prev = null;
+        let operator = null;
+        let resetNext = false;
+
+        function renderCalc() {
+          displayEl.textContent = current;
+          const opMap = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+          exprEl.textContent = prev !== null && operator ? `${prev} ${opMap[operator]}` : '';
+        }
+
+        function compute(a, b, op) {
+          const x = parseFloat(a);
+          const y = parseFloat(b);
+          if (isNaN(x) || isNaN(y)) return 0;
+          if (op === '+') return x + y;
+          if (op === '-') return x - y;
+          if (op === '*') return x * y;
+          if (op === '/') return y === 0 ? 'Помилка' : x / y;
+          return y;
+        }
+
+        function formatCalcNum(val) {
+          if (val === 'Помилка') return 'Помилка';
+          const rounded = Math.round(val * 1e8) / 1e8;
+          return String(rounded);
+        }
+
+        calcWin.querySelectorAll('.calc-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.calc;
+            if (current === 'Помилка' && key !== 'C') {
+              current = '0';
+            }
+
+            if (/^[0-9]$/.test(key)) {
+              if (resetNext || current === '0') {
+                current = key;
+                resetNext = false;
+              } else if (current.length < 12) {
+                current += key;
+              }
+            } else if (key === '.') {
+              if (resetNext) {
+                current = '0.';
+                resetNext = false;
+              } else if (!current.includes('.')) {
+                current += '.';
+              }
+            } else if (key === 'C') {
+              current = '0';
+              prev = null;
+              operator = null;
+              resetNext = false;
+            } else if (key === 'BS') {
+              if (resetNext) return;
+              current = current.length > 1 ? current.slice(0, -1) : '0';
+              if (current === '-') current = '0';
+            } else if (key === 'SIGN') {
+              if (current !== '0') {
+                current = current.startsWith('-') ? current.slice(1) : '-' + current;
+              }
+            } else if (['+', '-', '*', '/'].includes(key)) {
+              if (prev !== null && operator && !resetNext) {
+                const res = compute(prev, current, operator);
+                current = formatCalcNum(res);
+                prev = current === 'Помилка' ? null : current;
+              } else {
+                prev = current;
+              }
+              operator = key;
+              resetNext = true;
+            } else if (key === '=') {
+              if (prev !== null && operator) {
+                const res = compute(prev, current, operator);
+                current = formatCalcNum(res);
+                prev = null;
+                operator = null;
+                resetNext = true;
+              }
+            }
+            renderCalc();
+          });
+        });
+
+        // Відкриття / закриття калькулятора
+        document.getElementById('calcToggleBtn').addEventListener('click', () => {
+          calcWin.classList.toggle('hidden');
+        });
+        document.getElementById('calcCloseBtn').addEventListener('click', () => {
+          calcWin.classList.add('hidden');
+        });
+
+        // Перетягування віконця калькулятора (ПК)
+        const handle = document.getElementById('calcDragHandle');
+        let isDragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+        handle.addEventListener('mousedown', (e) => {
+          if (e.target.closest('button')) return;
+          isDragging = true;
+          const rect = calcWin.getBoundingClientRect();
+          calcWin.style.right = 'auto';
+          calcWin.style.bottom = 'auto';
+          calcWin.style.left = `${rect.left}px`;
+          calcWin.style.top = `${rect.top}px`;
+          startX = e.clientX;
+          startY = e.clientY;
+          origLeft = rect.left;
+          origTop = rect.top;
+        });
+
+        document.addEventListener('mousemove', (e) => {
+          if (!isDragging) return;
+          const dx = e.clientX - startX;
+          const dy = e.clientY - startY;
+          const maxLeft = window.innerWidth - calcWin.offsetWidth - 8;
+          const maxTop = window.innerHeight - calcWin.offsetHeight - 8;
+          calcWin.style.left = `${Math.max(8, Math.min(maxLeft, origLeft + dx))}px`;
+          calcWin.style.top = `${Math.max(8, Math.min(maxTop, origTop + dy))}px`;
+        });
+
+        document.addEventListener('mouseup', () => {
+          isDragging = false;
+        });
+      }
+
+      /* =====================================================================
+         10. МОДАЛЬНЕ ВІКНО СКИДАННЯ ТА ІНІЦІАЛІЗАЦІЯ
+      ===================================================================== */
+      function openResetModal() {
+        document.getElementById('resetModal').classList.remove('hidden');
+      }
+
+      function closeResetModal() {
+        document.getElementById('resetModal').classList.add('hidden');
+      }
+
+      function resetAllAndGoStart() {
+        stopTimer();
+        clearState();
+        reportFilter = 'all';
+        state = createFreshState();
+        document.getElementById('resumeBanner').classList.add('hidden');
+        document.getElementById('studentName').value = '';
+        document.getElementById('studentGroup').value = '';
+        closeResetModal();
+        showScreen('start');
+      }
+
+      function init() {
+        setupAntiCheat();
+        setupCalculator();
+
+        // Модалка скидання
+        document.getElementById('openResetModalBtn').addEventListener('click', openResetModal);
+        document.getElementById('cancelResetBtn').addEventListener('click', closeResetModal);
+        document.getElementById('confirmResetBtn').addEventListener('click', resetAllAndGoStart);
+
+        // Форма старту
+        document.getElementById('startForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const nameInput = document.getElementById('studentName').value.trim();
+          const groupInput = document.getElementById('studentGroup').value.trim();
+          const errEl = document.getElementById('startFormError');
+
+          if (!nameInput || !groupInput) {
+            errEl.classList.remove('hidden');
+            return;
+          }
+          errEl.classList.add('hidden');
+
+          state = createFreshState(nameInput, groupInput);
+          state.startedAt = Date.now();
+          showScreen('quiz');
+        });
+
+        // Перевірка збереженої сесії у localStorage
+        const saved = loadState();
+        if (saved && saved.student && saved.student.name) {
+          state = saved;
+          if (saved.screen === 'quiz') {
+            // Автоматичне відновлення з можливістю скинути на екрані входу або одразу продовжити
+            const banner = document.getElementById('resumeBanner');
+            const info = document.getElementById('resumeBannerInfo');
+            const sc = getScores();
+            info.textContent = `${saved.student.name} (${saved.student.group}) • Раунд ${saved.round}, балів: ${sc.total}/${MAX_TOTAL_SCORE}, час: ${formatTime(saved.elapsedSeconds)}`;
+            banner.classList.remove('hidden');
+            document.getElementById('studentName').value = saved.student.name;
+            document.getElementById('studentGroup').value = saved.student.group;
+
+            document.getElementById('resumeBtn').addEventListener('click', () => {
+              showScreen('quiz');
+            });
+            document.getElementById('resetFromStartBtn').addEventListener('click', openResetModal);
+          } else if (saved.screen === 'report') {
+            showScreen('report');
+          } else {
+            state = createFreshState();
+          }
+        } else {
+          state = createFreshState();
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
